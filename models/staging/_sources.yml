@@ -1,0 +1,29 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Kaynak sistemin (churnsim simülatörü) ham kopyası. `ingest/load.py` tarafından
+      dönüşümsüz yüklenir; dbt bu şemaya yazmaz.
+    schema: raw
+    tables:
+      - name: transactions
+        description: Sipariş satırı başına bir kayıt (sipariş = tek kategori).
+        columns:
+          - name: order_id
+            data_tests: [unique, not_null]
+      - name: customers
+        columns:
+          - name: customer_id
+            data_tests: [unique, not_null]
+      - name: stores
+        columns:
+          - name: store_id
+            data_tests: [unique, not_null]
+      - name: segment_history
+        description: >
+          Sadakat segmenti geçmişi (müşteri × marka, SCD2 biçiminde valid_from/valid_to).
+          Kaynakta az sayıda çakışan aralık bulunur; bkz. `core.dim_customer_segment`.
+      - name: segment_thresholds
+      - name: load_audit
+        description: Her yüklemede tablo başına beklenen/yüklenen satır sayısı.

@@ -1,0 +1,97 @@
+version: 2
+
+models:
+  - name: stg_transactions
+    description: Ham siparişler; tip dönüşümü, isimlendirme ve 2 ondalığa yuvarlama.
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_customers'), field: customer_id}
+      - name: brand_code
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [AUR, RIV, ATL]}
+      - name: channel_code
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [store, online]}
+      - name: store_id
+        description: Sadece mağaza siparişlerinde dolu.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_stores'), field: store_id}
+          - not_null:
+              config: {where: "channel_code = 'store'"}
+      - name: item_count
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: gross_amount
+        data_tests: [not_null, non_negative]
+      - name: net_amount
+        data_tests: [not_null, non_negative]
+      - name: returned_amount
+        data_tests: [non_negative]
+      - name: campaign_discount_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 0.9}
+
+  - name: stg_customers
+    description: Müşteri ana verisi; cinsiyet U=bilinmiyor, 1900-01-01 doğum tarihi null'a çevrilir.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: customer_type
+        data_tests:
+          - accepted_values:
+              arguments: {values: [individual, corporate]}
+      - name: gender
+        data_tests:
+          - accepted_values:
+              arguments: {values: [F, M, U]}
+      - name: registration_channel
+        data_tests:
+          - accepted_values:
+              arguments: {values: [store, online]}
+      - name: registration_date
+        data_tests: [not_null]
+      - name: is_birth_date_placeholder
+        data_tests: [not_null]
+
+  - name: stg_stores
+    columns:
+      - name: store_id
+        data_tests: [unique, not_null]
+      - name: store_type
+        data_tests:
+          - accepted_values:
+              arguments: {values: [flagship, mall, outlet]}
+
+  - name: stg_segment_history
+    description: Sadakat segmenti geçmişi (kaynak SCD2, temizlenmemiş).
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "valid_to >= valid_from"}
+    columns:
+      - name: segment
+        data_tests:
+          - accepted_values:
+              arguments: {values: [no_tx, mass, massclusive, exclusive]}
+      - name: change_reason
+        data_tests:
+          - accepted_values:
+              arguments: {values: [registration, first_purchase, upgrade, annual_reset]}
+
+  - name: stg_segment_thresholds
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [brand_code, threshold_year]}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "exclusive_min_amount > massclusive_min_amount"}

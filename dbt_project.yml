@@ -1,0 +1,44 @@
+name: retail_data_platform
+version: "1.0.0"
+config-version: 2
+profile: retail_data_platform
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["data_tests"]
+macro-paths: ["macros"]
+analysis-paths: ["analyses"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Raporlama "bugünü": kaynak verinin son günü (simülasyon 2026-10-31'de biter).
+  as_of_date: "2026-10-31"
+  # İnkremental fact için geç gelen kayıt penceresi (gün)
+  incremental_lookback_days: 3
+  # Makul iade oranı bandı (sipariş adedi bazında, marka × ay)
+  return_rate_min: 0.0
+  return_rate_max: 0.35
+  # Kaynak segment geçmişindeki çakışma sayısı bunu aşarsa hata (altındaysa uyarı)
+  max_source_segment_overlaps: 1000
+
+models:
+  retail_data_platform:
+    +persist_docs: {relation: true, columns: true}
+    staging:
+      +schema: staging
+      +materialized: view
+    core:
+      +schema: core
+      +materialized: table
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  retail_data_platform:
+    +schema: reference
+
+data_tests:
+  retail_data_platform:
+    +store_failures: false

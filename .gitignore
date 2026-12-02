@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+data/
+warehouse/
+reports/
+target/
+dbt_packages/
+logs/
+.user.yml
+.DS_Store
+.venv-airflow/

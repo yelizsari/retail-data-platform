@@ -1,0 +1,67 @@
+version: 2
+
+models:
+  - name: mart_brand_monthly_kpis
+    description: Marka × ay KPI'ları (ciro, aktif/yeni müşteri, AOV, iade, indirim, kanal, büyüme).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [brand_code, month_start]}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "new_customers <= active_customers"}
+    columns:
+      - name: brand_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_brand'), field: brand_code}
+      - name: orders
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: online_order_share
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: return_rate_orders
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: "{{ var('return_rate_min') }}", max_value: "{{ var('return_rate_max') }}"}
+
+  - name: mart_customer_rfm
+    description: Müşteri × marka RFM skorları ve RFM segmenti.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [customer_id, brand_code]}
+    columns:
+      - name: r_score
+        data_tests:
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4, 5], quote: false}
+      - name: f_score
+        data_tests:
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4, 5], quote: false}
+      - name: m_score
+        data_tests:
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4, 5], quote: false}
+      - name: rfm_segment
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [champions, loyal, new, potential_loyalist, cant_lose, at_risk, hibernating, need_attention]
+      - name: recency_days
+        data_tests: [non_negative]
+
+  - name: mart_cohort_retention
+    description: Marka × ilk alışveriş ayı kohortu × geçen ay sayısı → tutma oranı.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [brand_code, cohort_month, months_since_first_order]}
+    columns:
+      - name: retention_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: months_since_first_order
+        data_tests: [non_negative]

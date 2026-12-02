@@ -1,0 +1,3 @@
+channel_code,channel_name,is_physical
+store,Mağaza,true
+online,Online,false

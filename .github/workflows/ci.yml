@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pipeline:
+    name: pipeline (generate -> load -> dbt build -> report) + pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Uçtan uca pipeline (küçük ölçek) + pytest
+        run: make all SCALE=0.02
+      - name: Kalite raporunu iş özetine yaz
+        if: always()
+        run: test -f reports/quality_report.md && cat reports/quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  airflow-dag:
+    name: Airflow DAG yapı testi
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-airflow.txt
+      - run: pip install -r requirements-airflow.txt
+      - run: python -m pytest -q tests/test_dag.py tests/test_pipeline_graph.py

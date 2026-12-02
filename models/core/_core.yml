@@ -1,0 +1,147 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: Takvim boyutu (gün grain'i).
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+      - name: date_day
+        data_tests: [unique, not_null]
+
+  - name: dim_brand
+    description: Kurgusal markalar (seed) + mağaza ağı özeti.
+    columns:
+      - name: brand_code
+        data_tests: [unique, not_null]
+      - name: store_count
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+
+  - name: dim_store
+    columns:
+      - name: store_id
+        data_tests: [unique, not_null]
+      - name: brand_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_brand'), field: brand_code}
+
+  - name: dim_channel
+    columns:
+      - name: channel_code
+        data_tests: [unique, not_null]
+
+  - name: dim_product_category
+    description: Ürün boyutu (marka × kategori; kaynakta SKU seviyesi yok).
+    columns:
+      - name: product_category_key
+        data_tests: [unique, not_null]
+      - name: brand_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_brand'), field: brand_code}
+
+  - name: dim_customer
+    description: Müşteri boyutu (SCD1) + türetilmiş yaş bandı, çok markalılık, iletişim izni.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: age_band
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['<25', '25-34', '35-44', '45-54', '55-64', '65+', unknown]}
+      - name: age
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 10, max_value: 110}
+      - name: lifetime_orders
+        data_tests: [not_null, non_negative]
+
+  - name: dim_customer_segment
+    description: >
+      Sadakat segmenti SCD2 (müşteri × marka). Kaynaktaki çakışan aralıklar burada
+      deterministik olarak düzeltilir; `is_overlap_corrected` hangi satırların değiştiğini gösterir.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [customer_id, brand_code, valid_from]}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "valid_to >= valid_from"}
+    columns:
+      - name: customer_segment_key
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_id}
+      - name: segment
+        data_tests:
+          - accepted_values:
+              arguments: {values: [no_tx, mass, massclusive, exclusive]}
+
+  - name: dim_customer_brand
+    description: Müşteri × marka ilişkisi (ilk/son alışveriş, kohort, ömür boyu değer).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [customer_id, brand_code]}
+    columns:
+      - name: order_count
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: current_segment
+        data_tests:
+          - accepted_values:
+              arguments: {values: [mass, massclusive, exclusive, corporate]}
+
+  - name: fct_transactions
+    description: >
+      İşlem fact'i, grain = sipariş. İnkremental (delete+insert, order_id). Segment sipariş
+      tarihindeki SCD2 kaydından gelir (point-in-time).
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_id}
+      - name: brand_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_brand'), field: brand_code}
+      - name: channel_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_channel'), field: channel_code}
+      - name: store_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_store'), field: store_id}
+      - name: product_category_key
+        description: Her siparişin kategorisi referans listede olmalı (yeni kategori = test kırılır).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_product_category'), field: product_category_key}
+      - name: customer_segment_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_customer_segment'), field: customer_segment_key}
+      - name: segment_at_order
+        description: Bireysel müşteride her zaman çözülmeli; `unknown` görülmesi SCD2 boşluğu demek.
+        data_tests:
+          - accepted_values:
+              arguments: {values: [mass, massclusive, exclusive, corporate]}
+      - name: net_amount
+        data_tests: [not_null, non_negative]
+      - name: discount_amount
+        data_tests: [non_negative]
+      - name: net_amount_after_returns
+        data_tests: [non_negative]
